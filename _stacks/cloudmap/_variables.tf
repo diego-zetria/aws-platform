@@ -1,0 +1,3 @@
+variable "cloudmap" {
+    type = any
+}

@@ -1,0 +1,119 @@
+include "root" {
+  path = find_in_parent_folders("root.hcl")
+}
+
+terraform {
+  source = "${get_parent_terragrunt_dir("root")}/../_stacks/sqs" # Corrected relative path
+}
+
+inputs = {
+  queues = [
+    {
+      name                        = "ecommerce-tracking-app-activation-queue"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # content_based_deduplication = false # (Only relevant for FIFO)
+      # tags = {
+      #   Environment = "production"
+      # }
+    },
+    {
+      name                        = "ecommerce-tracking-app-missing-tracking-queue"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # Add tags if needed
+    },
+    {
+      name                        = "ecommerce-staging-troubleshooting-wf1"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # Add tags if needed
+    },
+    {
+      name                        = "ecommerce-staging-troubleshooting-wf2"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # Add tags if needed
+    },
+    {
+      name                        = "ecommerce-staging-troubleshooting-wf3"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # Add tags if needed
+    },
+    {
+      name                        = "ecommerce-staging-troubleshooting-wf4"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # Add tags if needed
+    },
+    {
+      name                        = "ecommerce-staging-troubleshooting-wf5"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # Add tags if needed
+    },
+    {
+      name                        = "ecommerce-staging-troubleshooting-wf6"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # Add tags if needed
+    },
+    {
+      name                        = "ecommerce-staging-troubleshooting-wf7"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # Add tags if needed
+    },
+    {
+      name                        = "ecommerce-staging-troubleshooting-wf8"
+      is_fifo_queue               = false # Standard Queue
+      visibility_timeout_seconds  = 30    # Default: 30
+      message_retention_seconds   = 345600 # 4 days (Default: 345600)
+      max_message_size            = 262144 # 256 KB (Default: 262144)
+      delay_seconds               = 0     # Default: 0
+      receive_wait_time_seconds   = 0     # Short polling (Default: 0)
+      # Add tags if needed
+    },
+    # Add other queues here if needed in the future
+    # {
+    #   name = "another-queue-name"
+    # }
+  ]
+} 

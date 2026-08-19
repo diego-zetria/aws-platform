@@ -1,0 +1,7 @@
+- name: redis
+  image: public.ecr.aws/docker/library/redis:7.4.2
+  cpu: 256
+  memory: 512
+  autoscaling_min: 0
+  autoscaling_max: 0
+  # container_port: 6379

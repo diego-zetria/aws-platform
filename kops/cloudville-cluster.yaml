@@ -1,0 +1,153 @@
+apiVersion: kops.k8s.io/v1alpha2
+kind: Cluster
+metadata:
+  name: platform.platform.example.com # Using your existing domain
+spec:
+  # API server configuration with a public Network Load Balancer (cheaper than ALB)
+  api:
+    loadBalancer:
+      type: Public
+      class: Network
+  authorization:
+    rbac: {} # Enable role-based access control
+  channel: stable
+  cloudProvider: aws
+  # Configure the kops state store location
+  configBase: s3://kops-config-bucket/platform.platform.example.com
+  # etcd configuration - single control plane for simplicity
+  etcdClusters:
+  - etcdMembers:
+    - instanceGroup: master-us-east-2a
+      name: a
+    name: main
+  - etcdMembers:
+    - instanceGroup: master-us-east-2a
+      name: a
+    name: events
+  iam:
+    allowContainerRegistry: true # Permit ECR access
+    legacy: false # Use newer IAM setup
+  kubelet:
+    anonymousAuth: false # Disable anonymous authentication for security
+  # API access from any IP - consider restricting this
+  kubernetesApiAccess:
+  - 0.0.0.0/0
+  kubernetesVersion: 1.31.6 # Updated to latest available version
+  masterPublicName: api.platform.platform.example.com
+  # Use your existing VPC CIDR
+  networkCIDR: 10.1.0.0/16
+  # Network plugin configuration
+  networking:
+    calico: {} # Using Calico for network policies and pod networking
+  nonMasqueradeCIDR: 100.64.0.0/10
+  # SSH access from any IP - consider restricting this
+  sshAccess:
+  - 0.0.0.0/0
+  # Define subnets using your existing subnet IDs only
+  subnets:
+  # Public subnets for utility services (load balancers, bastion hosts)
+  - id: subnet-050959a1ce56d7b0c # Your public subnet in us-east-2a
+    name: utility-us-east-2a
+    type: Utility
+    zone: us-east-2a
+  - id: subnet-08f1570b350987a93 # Your public subnet in us-east-2b
+    name: utility-us-east-2b
+    type: Utility
+    zone: us-east-2b
+  # Private subnets for nodes and masters
+  - id: subnet-0a42cf8e4daf22386 # Your private subnet in us-east-2a
+    name: private-us-east-2a
+    type: Private
+    zone: us-east-2a
+  - id: subnet-0816a3e51d23d4d60 # Your private subnet in us-east-2b
+    name: private-us-east-2b
+    type: Private
+    zone: us-east-2b
+  # Network topology configuration
+  topology:
+    dns:
+      type: Public # Use public DNS
+    masters: private # Place master nodes in private subnets
+    nodes: private # Place worker nodes in private subnets
+  # Specify the existing VPC
+  networkID: vpc-0381bfdd63ce155a0
+
+---
+
+# Master node configuration for us-east-2a - single master for simplicity
+apiVersion: kops.k8s.io/v1alpha2
+kind: InstanceGroup
+metadata:
+  labels:
+    kops.k8s.io/cluster: platform.platform.example.com
+  name: master-us-east-2a
+spec:
+  image: ami-0cb91c7de36eed2cb # Ubuntu 24.04 LTS in us-east-2
+  machineType: t3.medium
+  maxSize: 1
+  minSize: 1
+  nodeLabels:
+    kops.k8s.io/instancegroup: master-us-east-2a
+  role: Master
+  subnets:
+  - private-us-east-2a
+
+---
+
+# Worker node configuration for us-east-2a
+apiVersion: kops.k8s.io/v1alpha2
+kind: InstanceGroup
+metadata:
+  labels:
+    kops.k8s.io/cluster: platform.platform.example.com
+  name: nodes-us-east-2a
+spec:
+  image: ami-0cb91c7de36eed2cb
+  machineType: t3.medium # Default machine type if spot is unavailable
+  maxPrice: "0.04" # Maximum bid price for spot instances (cost saving)
+  maxSize: 1
+  minSize: 1
+  # Mixed instances configuration for cost optimization
+  mixedInstancesPolicy:
+    instances:
+    - t3.medium
+    - t3a.medium # AMD-based alternative, often cheaper
+    - t3.small # Smaller instance as fallback
+    onDemandBase: 0 # No on-demand instances (all spot for maximum savings)
+    onDemandAboveBase: 0
+    spotAllocationStrategy: capacity-optimized # Optimize for lower interruption rate
+  nodeLabels:
+    kops.k8s.io/instancegroup: nodes-us-east-2a
+  role: Node
+  subnets:
+  - private-us-east-2a
+  
+---
+
+# Worker node configuration for us-east-2b
+apiVersion: kops.k8s.io/v1alpha2
+kind: InstanceGroup
+metadata:
+  labels:
+    kops.k8s.io/cluster: platform.platform.example.com
+  name: nodes-us-east-2b
+spec:
+  image: ami-0cb91c7de36eed2cb
+  machineType: t3.medium # Default machine type if spot is unavailable
+  maxPrice: "0.04" # Maximum bid price for spot instances (cost saving)
+  maxSize: 1
+  minSize: 1
+  # Mixed instances configuration for cost optimization
+  mixedInstancesPolicy:
+    instances:
+    - t3.medium
+    - t3a.medium # AMD-based alternative, often cheaper
+    - t3.small # Smaller instance as fallback
+    onDemandBase: 0 # No on-demand instances (all spot for maximum savings)
+    onDemandAboveBase: 0
+    spotAllocationStrategy: capacity-optimized # Optimize for lower interruption rate
+  nodeLabels:
+    kops.k8s.io/instancegroup: nodes-us-east-2b
+  role: Node
+  subnets:
+  - private-us-east-2b

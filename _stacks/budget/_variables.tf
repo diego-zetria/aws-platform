@@ -1,0 +1,3 @@
+variable "budget" {
+  type = any
+}

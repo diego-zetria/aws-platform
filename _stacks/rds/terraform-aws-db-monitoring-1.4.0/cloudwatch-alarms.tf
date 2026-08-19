@@ -1,0 +1,125 @@
+resource "aws_cloudwatch_metric_alarm" "low_memory" {
+  alarm_name          = "${var.account_name}-db-${var.identifier}-low-memory"
+  comparison_operator = "LessThanOrEqualToThreshold"
+  evaluation_periods  = "3"
+  metric_name         = "FreeableMemory"
+  namespace           = "AWS/RDS"
+  period              = "600"
+  statistic           = "Maximum"
+  threshold           = "100"
+  alarm_description   = "Database instance memory above threshold"
+  alarm_actions       = [var.alarm_sns_topics]
+  ok_actions          = [var.alarm_sns_topics]
+
+  dimensions = {
+    "${var.db_type == "aurora" ? "DBClusterIdentifier" : "DBInstanceIdentifier"}" = var.identifier
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "high_cpu" {
+  alarm_name          = "${var.account_name}-db-${var.identifier}-high-cpu"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = "3"
+  metric_name         = "CPUUtilization"
+  namespace           = "AWS/RDS"
+  period              = "600"
+  statistic           = "Maximum"
+  threshold           = var.high_cpu_threshold
+  alarm_description   = "Database instance CPU above threshold"
+  alarm_actions       = [var.alarm_sns_topics]
+  ok_actions          = [var.alarm_sns_topics]
+
+  dimensions = {
+    "${var.db_type == "aurora" ? "DBClusterIdentifier" : "DBInstanceIdentifier"}" = var.identifier
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "low_disk" {
+  alarm_name          = "${var.account_name}-db-${var.identifier}-low-disk"
+  comparison_operator = "LessThanOrEqualToThreshold"
+  evaluation_periods  = "3"
+  metric_name         = "FreeStorageSpace"
+  namespace           = "AWS/RDS"
+  period              = "600"
+  statistic           = "Maximum"
+  threshold           = "5000000000"
+  unit                = "Bytes"
+  alarm_description   = "Database instance disk space is low"
+  alarm_actions       = [var.alarm_sns_topics]
+  ok_actions          = [var.alarm_sns_topics]
+
+  dimensions = {
+    "${var.db_type == "aurora" ? "DBClusterIdentifier" : "DBInstanceIdentifier"}" = var.identifier
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "low_cpu_credits" {
+  count = substr(var.instance_class, 0, 4) == "db.t" ? 1 : 0
+
+  alarm_name          = "${var.account_name}-db-${var.identifier}-low-cpu-credits"
+  comparison_operator = "LessThanOrEqualToThreshold"
+  evaluation_periods  = "3"
+  metric_name         = "CPUCreditBalance"
+  namespace           = "AWS/RDS"
+  period              = "600"
+  statistic           = "Maximum"
+  threshold           = "100"
+  alarm_description   = "Database instance CPU credit balance is low"
+  alarm_actions       = [var.alarm_sns_topics]
+  ok_actions          = [var.alarm_sns_topics]
+
+  dimensions = {
+    "${var.db_type == "aurora" ? "DBClusterIdentifier" : "DBInstanceIdentifier"}" = var.identifier
+  }
+}
+
+# resource "aws_cloudwatch_metric_alarm" "read_latency" {
+#   alarm_name                = "${var.account_name}-db-${var.identifier}-read-latency"
+#   comparison_operator       = "LessThanLowerOrGreaterThanUpperThreshold"
+#   # evaluation_periods        = "3"
+#   threshold                 = "0"
+#   # datapoints_to_alarm       = "2"
+#   metric_query {
+#     id = "ad1"
+#     label = "ReadLatency (expected)"
+#     return_data = true
+#     expression = "ANOMALY_DETECTION_BAND(m1, 2)"
+#   }
+#   metric_query {
+#     id = "m1"
+
+#     metric {
+#       metric_name = "ReadLatency"
+#       namespace   = "AWS/RDS"
+#       period      = "600"
+#       stat        = "Average"
+
+#       dimensions = {
+#         "${var.db_type == "aurora" ? "DBClusterIdentifier" : "DBInstanceIdentifier"}" = var.identifier
+#       }
+#     }
+#   }
+#   threshold_metric_id = "ad1"
+#   treat_missing_data        = "missing"
+#   alarm_description         = "Database instance read latency"
+#   alarm_actions             = var.alarm_sns_topics
+#   ok_actions                = var.alarm_sns_topics
+# }
+
+# resource "aws_cloudwatch_metric_alarm" "high_db_connections" {
+#   alarm_name          = "${var.account_name}-db-${var.identifier}-high-connections"
+#   comparison_operator = "GreaterThanOrEqualToThreshold"
+#   evaluation_periods  = "3"
+#   metric_name         = "DatabaseConnections"
+#   namespace           = "AWS/RDS"
+#   period              = "300"
+#   statistic           = "Maximum"
+#   threshold           = "90"
+#   alarm_description   = "Database connection pool usage is high"
+#   alarm_actions       = [var.alarm_sns_topics]
+#   ok_actions          = [var.alarm_sns_topics]
+
+#   dimensions = {
+#     "${var.db_type == "aurora" ? "DBClusterIdentifier" : "DBInstanceIdentifier"}" = var.identifier
+#   }
+# }

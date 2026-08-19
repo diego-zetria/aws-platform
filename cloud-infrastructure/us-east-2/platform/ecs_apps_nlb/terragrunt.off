@@ -1,0 +1,54 @@
+terraform {
+  source                           = "${get_parent_terragrunt_dir("root")}/../_stacks/ecs_apps_nlb"
+}
+include "root" {
+  path                             = find_in_parent_folders("root.hcl")
+}
+include "common_vars" {
+  path                             = find_in_parent_folders("common_vars.hcl")
+  expose                           = true
+}
+dependency "ecs_cluster" {
+  config_path                      = "../ecs_cluster"
+}
+dependency "secrets" {
+  config_path                      = "../secrets"
+}
+dependency "vpc" {
+  config_path                      = "${get_terragrunt_dir()}/../../network/vpc"
+}
+
+inputs                             = {
+  org_name                         = include.common_vars.locals.org_name
+  name                             = "ecs_apps"
+
+    apps_nlb = [
+    # {
+    #   name             = "redis"
+    #   cluster_name     = "platform"
+    #   image            = "public.ecr.aws/docker/library/redis:7.4.2"
+    #   hostnames        = "redis.platform.example.com"
+    #   hosted_zone      = "platform.example.com"
+    #   alarm_prefix     = "redis"
+    #   cpu              = 1024
+    #   memory           = 2048
+    #   hostname_create  = true
+    #   autoscaling_min  = 1
+    #   autoscaling_max  = 3
+    #   launch_type      = "FARGATE"
+    #   nlb_internal     = true
+    #   nlb              = true
+    #   container_port   = 6379
+    #   vpc_id           = dependency.vpc.outputs.network_outputs["platform-prod"].vpc_id
+    #   private_subnets  = dependency.vpc.outputs.network_outputs["platform-prod"].private_subnet_ids
+    #   service_role_arn = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].ecs_service_iam_role_arn
+    #   task_role_arn    = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].ecs_task_iam_role_arn
+    #   ports = [
+    #     {
+    #       port     = 6379
+    #       protocol = "TCP"
+    #     }
+    #   ]
+    # }
+  ]
+}

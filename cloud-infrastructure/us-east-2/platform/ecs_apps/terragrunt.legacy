@@ -1,0 +1,409 @@
+terraform {
+  source                           = "${get_parent_terragrunt_dir("root")}/../_stacks/ecs_apps"
+}
+include "root" {
+  path                             = find_in_parent_folders("root.hcl")
+}
+include "common_vars" {
+  path                             = find_in_parent_folders("common_vars.hcl")
+  expose                           = true
+}
+dependency "ecs_cluster" {
+  config_path                      = "../ecs_cluster"
+}
+dependency "secrets" {
+  config_path                      = "../secrets"
+}
+dependency "vpc" {
+  config_path                      = "${get_terragrunt_dir()}/../../network/vpc"
+}
+
+inputs                             = {
+  org_name                         = include.common_vars.locals.org_name
+  name                             = "ecs_apps"
+
+    ecs_apps = {
+      cluster_name                                  = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].ecs_name
+      # alarm_sns_topics                              = [dependency.sns_discord.outputs.backup_sns_topic_arns[""]]
+      codedeploy_role_arn                           = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].ecs_codedeploy_iam_role_arn
+      # codedeploy_wait_time_for_termination          = 5
+
+      # Network Setup
+      vpc_id                                        = dependency.vpc.outputs.network_outputs["platform-prod"].vpc_id
+      subnets                                       = dependency.vpc.outputs.network_outputs["platform-prod"].private_subnet_ids
+      security_groups                               = [dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].ecs_nodes_secgrp_id]
+
+      # Public ALB
+      alb_arn                                       = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_arn
+      alb_dns_name                                  = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_dns_name
+      alb_listener_https_arn                        = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_listener_https_arn
+      test_traffic_route_listener_arn               = [dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_listener_test_traffic_arn]
+
+      # Internal ALB
+      # alb_internal_arn                              = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_internal_arn
+      # alb_internal_dns_name                         = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_internal_dns_name
+      # alb_internal_listener_https_arn               = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_internal_listener_https_arn
+      # internal_test_traffic_route_listener_arn      = [dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_internal_listener_test_traffic_arn]
+
+      # service_discovery_ns                          = dependency.cloudmap.outputs.cloudmap_outputs["cm.tarken.ag"].private_ns_id
+
+      # NLB Public for ALB Internal Setup
+      # nlb_public_for_alb_internal_dns               = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].nlb_public_for_alb_internal_dns
+      # nlb_public_for_alb_internal_arn               = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].nlb_public_for_alb_internal_arn
+
+      # Shutdown Scheduler
+      enable_schedule              = false
+      schedule_cron_stop           = "cron(0 2 ? * * *)"
+      schedule_cron_start          = "cron(0 10 ? * MON-FRI *)" #cron(00 09 ? * MON-FRI *)
+      apps                                          = [
+      {
+        name                         = "n8n"
+        image                        = "123456789012.dkr.ecr.us-east-2.amazonaws.com/n8n:1.75.0"
+        cluster_name                 = "platform"
+        hostname_create              = true
+        hostnames                    = ["n8n.platform.example.com"]
+        hosted_zone                  = "platform.example.com"
+        # hosted_zone_id             = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_zone_id[0]
+        healthcheck_path             = "/"
+        cpu                          = 256
+        memory                       = 512
+        autoscaling_min              = 0
+        autoscaling_max              = 0
+        container_port               = 5678
+        protocol                     = "HTTP"
+        alb_type                     = "EXTERNAL"
+        alb_only                     = true
+        task_role_policies = [
+          {
+            name        = "allow-sm-access"
+            description = "Allows read access to Secret Manager"
+            statement = [
+              {
+                sid       = "AllowSMGet"
+                actions   = ["secretsmanager:DescribeSecret","secretsmanager:GetSecretValue"]
+                resources = [
+                  "arn:aws:secretsmanager:${include.common_vars.locals.aws_region}:${include.common_vars.locals.aws_account_id}:secret:/rds/prod-n8n-*"
+                ]
+                effect    = "Allow"
+              }
+            ]
+          }
+        ]
+        volume_mapping = {
+          "n8n" = {
+            id : dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].efs_fs_id
+            root_directory : "/n8n"
+          }
+        }
+        efs_mapping = {
+          "n8n" = "/home/node/.n8n"
+        }
+        static_variables                            = {
+          N8N_HOST                                  = "n8n.platform.example.com"
+          N8N_PORT                                  = 5678
+          N8N_PROTOCOL                              = "https"
+          NODE_ENV                                  = "production"
+          WEBHOOK_URL                               = "n8n.platform.example.com"
+          GENERIC_TIMEZONE                          = "America/Sao_Paulo"
+          N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS     = "true"
+          N8N_BASIC_AUTH_ACTIVE                     = "true"
+          N8N_BASIC_AUTH_USER                       = "admin"
+          N8N_BASIC_AUTH_PASSWORD                   = "admin"
+          N8N_LOG_LEVEL                             = "debug"
+          N8N_LOG_OUTPUT                            = "console"
+        }
+        ssm_variables                               = {
+          DB_POSTGRESDB_DATABASE                    = "${dependency.secrets.outputs.arn["/ecs/n8n"]}:database::"
+          DB_POSTGRESDB_HOST                        = "${dependency.secrets.outputs.arn["/ecs/n8n"]}:host::"
+          DB_POSTGRESDB_PORT                        = "${dependency.secrets.outputs.arn["/ecs/n8n"]}:port::"
+          DB_POSTGRESDB_USER                        = "${dependency.secrets.outputs.arn["/ecs/n8n"]}:username::"
+          DB_POSTGRESDB_PASSWORD                    = "${dependency.secrets.outputs.arn["/ecs/n8n"]}:password::"
+          # DB_POSTGRESDB_SCHEMA                      =
+        }
+      },
+      # {
+      #   name                         = "evolution"
+      #   image                        = "123456789012.dkr.ecr.us-east-2.amazonaws.com/evolution:v2.2.0"
+      #   cluster_name                 = "platform"
+      #   hostname_create              = true
+      #   hostnames                    = ["evo.platform.example.com"]
+      #   hosted_zone                  = "platform.example.com"
+      #   healthcheck_path             = "/"
+      #   cpu                          = 2048
+      #   memory                       = 4096
+      #   autoscaling_min              = 0
+      #   autoscaling_max              = 0
+      #   container_port               = 8080
+      #   protocol                     = "HTTP"
+      #   alb_type                     = "EXTERNAL"
+      #   alb_only                     = true
+      #   task_role_policies = [
+      #     {
+      #       name        = "allow-sm-access"
+      #       description = "Allows read access to Secret Manager"
+      #       statement = [
+      #         {
+      #           sid       = "AllowSMGet"
+      #           actions   = ["secretsmanager:DescribeSecret","secretsmanager:GetSecretValue"]
+      #           resources = [
+      #             "${dependency.secrets.outputs.arn["/ecs/evolution"]}"
+      #           ]
+      #           effect    = "Allow"
+      #         },
+      #         {
+      #           sid       = "AllowKMS"
+      #           actions   = ["kms:Decrypt","kms:Encrypt","kms:GenerateDataKey"]
+      #           resources = [
+      #             "${dependency.secrets.outputs.kms_arn}"
+      #           ]
+      #           effect    = "Allow"
+      #         }
+      #       ]
+      #     }
+      #   ]
+      #   volume_mapping = {
+      #     "evo_instance" = {
+      #       id : dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].efs_fs_id
+      #       root_directory : "/evolution/instances"
+      #     },
+      #     "evo_store" = {
+      #       id : dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].efs_fs_id
+      #       root_directory : "/evolution/store"
+      #     }
+      #   }
+      #   efs_mapping = {
+      #     "evo_instance" = "/evolution/instances"
+      #     "evo_store" = "/evolution/store"
+      #   }
+      #   static_variables                            = {
+      #     SERVER_URL                                = "https://evo.platform.example.com"
+      #     SERVER_TYPE                               = "http"
+      #     DATABASE_PROVIDER                         = "postgresql"
+      #     WEBSOCKET_ENABLED                         = true
+      #     DATABASE_CONNECTION_CLIENT_NAME           = "evolution_v2"
+      #     CACHE_REDIS_ENABLED                       = "true"
+      #     CACHE_REDIS_PREFIX_KEY                    = "evolution_v2"
+      #     RABBITMQ_ENABLED                          = "false"
+      #     LANGUAGE                                  = "en"
+      #     DATABASE_SAVE_DATA_NEW_MESSAGE            = "true"
+      #     AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES  = "true"
+      #     DATABASE_SAVE_DATA_CHATS                  = "true"
+      #     DEL_INSTANCE                              = "false"
+      #     DATABASE_SAVE_DATA_INSTANCE               = "true"
+      #     DATABASE_SAVE_DATA_HISTORIC               = "true"
+      #     DATABASE_SAVE_DATA_LABELS                 = "true"
+      #     RABBITMQ_EXCHANGE_NAME                    = "evolution_v2"
+      #     DATABASE_SAVE_DATA_CONTACTS               = "true"
+      #     DATABASE_SAVE_MESSAGE_UPDATE              = "true"
+      #     RABBITMQ_URI                              = "amqp://admin:admin@rabbitmq:5672/default"
+      #   }
+      #   ssm_variables                               = {
+      #     DATABASE_CONNECTION_URI                   = "${dependency.secrets.outputs.arn["/ecs/evolution"]}:DATABASE_CONNECTION_URI::"
+      #     CACHE_REDIS_URI                           = "${dependency.secrets.outputs.arn["/ecs/evolution"]}:CACHE_REDIS_URI::"
+      #     AUTHENTICATION_API_KEY                    = "${dependency.secrets.outputs.arn["/ecs/evolution"]}:AUTHENTICATION_API_KEY::"
+      #     SQS_SECRET_ACCESS_KEY                     = "${dependency.secrets.outputs.arn["/ecs/evolution"]}:SQS_SECRET_ACCESS_KEY::"
+      #     SQS_ACCESS_KEY_ID                         = "${dependency.secrets.outputs.arn["/ecs/evolution"]}:SQS_ACCESS_KEY_ID::"
+      #     SQS_ACCOUNT_ID                            = "${dependency.secrets.outputs.arn["/ecs/evolution"]}:SQS_ACCOUNT_ID::"
+      #     SQS_REGION                                = "${dependency.secrets.outputs.arn["/ecs/evolution"]}:SQS_REGION::"
+      #   }
+      # },
+      {
+        name                         = "crawl4ai"
+        image                        = "unclecode/crawl4ai:all-amd64"
+        hostname_create              = true
+        hostnames                    = ["crawl4ai.platform.example.com"]
+        hosted_zone                  = "platform.example.com"
+        healthcheck_path             = "/health"
+        service_health_check_grace_period_seconds             = 90
+        healthcheck_interval         = 70
+        healthcheck_timeout          = 60
+        healthy_threshold            = 5
+        cpu                          = 1024
+        memory                       = 2048
+        autoscaling_min              = 0
+        autoscaling_max              = 0
+        container_port               = 11235
+        protocol                     = "HTTP"
+        alb_type                     = "EXTERNAL"
+        alb_only                     = true
+        task_role_policies = [
+          {
+            name        = "allow-sm-access"
+            description = "Allows read access to Secret Manager"
+            statement = [
+              {
+                sid       = "AllowSMGet"
+                actions   = ["secretsmanager:DescribeSecret","secretsmanager:GetSecretValue"]
+                resources = [
+                  "${dependency.secrets.outputs.arn["/ecs/crawl4ai"]}"
+                ]
+                effect    = "Allow"
+              },
+              {
+                sid       = "AllowKMS"
+                actions   = ["kms:Decrypt","kms:Encrypt","kms:GenerateDataKey"]
+                resources = [
+                  "${dependency.secrets.outputs.kms_arn}"
+                ]
+                effect    = "Allow"
+              }
+            ]
+          }
+        ]
+        volume_mapping = {
+            "crawl4ai" = {
+              id : dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].efs_fs_id
+              root_directory : "/dev/shm"
+              }
+          }
+        efs_mapping = {
+          "crawl4ai" = "/dev/shm"
+        }
+        # static_variables                            = {}
+        ssm_variables                               = {
+          CRAWL4AI_API_TOKEN                   = "${dependency.secrets.outputs.arn["/ecs/crawl4ai"]}:CRAWL4AI_API_TOKEN::"
+        }
+      }#,
+      # {
+      #   name                         = "passbolt"
+      #   image                        = "passbolt/passbolt:latest"
+      #   hostname_create              = true
+      #   hostnames                    = ["passbolt.platform.example.com"]
+      #   hosted_zone                  = "platform.example.com"
+      #   healthcheck_path             = "/"
+      #   cpu                          = 256
+      #   memory                       = 512
+      #   autoscaling_min              = 0
+      #   autoscaling_max              = 0
+      #   container_port               = 80
+      #   protocol                     = "HTTP"
+      #   alb_type                     = "EXTERNAL"
+      #   alb_only                     = true
+      #   task_role_policies = [
+      #     {
+      #       name        = "allow-sm-access"
+      #       description = "Allows read access to Secret Manager"
+      #       statement = [
+      #         {
+      #           sid       = "AllowSMGet"
+      #           actions   = ["secretsmanager:DescribeSecret","secretsmanager:GetSecretValue"]
+      #           resources = [
+      #             "${dependency.secrets.outputs.arn["/ecs/passbolt"]}"
+      #           ]
+      #           effect    = "Allow"
+      #         },
+      #         {
+      #           sid       = "AllowKMS"
+      #           actions   = ["kms:Decrypt","kms:Encrypt","kms:GenerateDataKey"]
+      #           resources = [
+      #             "${dependency.secrets.outputs.kms_arn}"
+      #           ]
+      #           effect    = "Allow"
+      #         }
+      #       ]
+      #     }
+      #   ]
+      #   volume_mapping = {
+      #       "gpg_volume" = {
+      #         id : dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].efs_fs_id
+      #         root_directory : "/passbolt/gpg_volume"
+      #         },
+      #       "jwt_volume" = {
+      #         id : dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].efs_fs_id
+      #         root_directory : "/passbolt/jwt_volume"
+      #         }
+      #     }
+      #   efs_mapping = {
+      #     "gpg_volume" = "/etc/passbolt/gpg"
+      #     "jwt_volume" = "/etc/passbolt/jwt"
+      #   }
+      #   static_variables                            = {
+      #     APP_FULL_BASE_URL                         = "https://passbolt.platform.example.com"
+      #     DATASOURCES_DEFAULT_DRIVER                = "PLACEHOLDER" #"Cake\Database\Driver\Postgres"
+      #     DATASOURCES_DEFAULT_ENCODING              = "utf8"
+      #     EMAIL_TRANSPORT_DEFAULT_HOST              = "smtp.domain.tld"
+      #     EMAIL_TRANSPORT_DEFAULT_PORT              = 587
+      #   }
+      #   ssm_variables                               = {
+      #     DATASOURCES_DEFAULT_URL                   = "${dependency.secrets.outputs.arn["/ecs/passbolt"]}:DATASOURCES_DEFAULT_URL::"
+      #   }
+      # },
+      # {
+      #   name                         = "atendechat-api"
+      #   image                        = "123456789012.dkr.ecr.us-east-2.amazonaws.com/atendechat:back-01184731"
+      #   hostname_create              = true
+      #   hostnames                    = ["atendechat-api.platform.example.com"]
+      #   hosted_zone                  = "platform.example.com"
+      #   healthcheck_path             = "/"
+      #   cpu                          = 256
+      #   memory                       = 512
+      #   autoscaling_min              = 0
+      #   autoscaling_max              = 0
+      #   container_port               = 8000
+      #   protocol                     = "HTTP"
+      #   alb_type                     = "EXTERNAL"
+      #   alb_only                     = true
+      # },
+      # {
+      #   name                                          = "grafana"
+      #   image                                         = "grafana/grafana"
+      #   hostname_create                               = true
+      #   hostnames                                     = ["grafana.platform.example.com"]
+      #   cluster_name                 = "platform"
+      #   hosted_zone                                   = "platform.example.com"
+      #   healthcheck_path                              = "/healthz"
+      #   alb_type                                      = "INTERNAL"
+      #   cpu                                           = 512
+      #   memory                                        = 1024
+      #   autoscaling_min                               = 1
+      #   autoscaling_max                               = 1
+      #   container_port                                = 3000
+      #   subnets                      = dependency.vpc.outputs.network_outputs["platform-prod"].private_subnet_ids
+      #   vpc_id                       = dependency.vpc.outputs.network_outputs["platform-prod"].vpc_id
+      #   alb_listener_https_arn       = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_listener_https_arn
+      #   alb_arn                      = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_arn
+      #   cluster_arn                  = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].ecs_arn
+      #   # alb_dns_name                 = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_dns_name[0]
+      #   alb_sg                       = dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].alb_secgrp_id
+      #   security_groups              = [dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].ecs_nodes_secgrp_id]
+      #   task_role_policies_managed                    = [
+      #     "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPowerUser",
+      #     "arn:aws:iam::aws:policy/CloudWatchFullAccess",
+      #     "arn:aws:iam::aws:policy/AmazonSSMReadOnlyAccess",
+      #     "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPowerUser",
+      #     "arn:aws:iam::aws:policy/CloudWatchFullAccess",
+      #     "arn:aws:iam::aws:policy/AmazonSSMReadOnlyAccess"
+      #   ]
+      #   task_role_policies = [
+      #     {
+      #       name        = "GrafanaPolicy"
+      #       description = "Allows access to resources"
+      #       statement = [
+      #         {
+      #           sid       = "AllowReadingTagsInstancesRegionsFromEC2"
+      #           effect    = "Allow"
+      #           actions   = ["ec2:DescribeTags", "ec2:DescribeInstances", "ec2:DescribeRegions"]
+      #           resources = ["*"]
+      #         },
+      #         {
+      #           sid       = "AllowReadingResourcesForTags"
+      #           effect    = "Allow"
+      #           actions   = ["tag:GetResources"]
+      #           resources = ["*"]
+      #         }
+      #       ]
+      #     }
+      #   ]
+      #   volume_mapping = {
+      #     "grafana" = {
+      #       id : dependency.ecs_cluster.outputs.ecs_cluster_outputs["platform"].efs_fs_id
+      #       root_directory : "/grafana/var/lib/grafana"
+      #       }
+      #   }
+      #   efs_mapping = {
+      #     "grafana"       = "/var/lib/grafana"
+      #   }
+      # }
+    ]
+  }
+}

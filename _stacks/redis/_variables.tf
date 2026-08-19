@@ -1,0 +1,3 @@
+variable "redis" {
+    type = any
+}

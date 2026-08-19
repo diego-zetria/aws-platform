@@ -1,0 +1,3 @@
+variable "sns" {
+  type = any
+}
